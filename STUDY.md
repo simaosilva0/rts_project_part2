@@ -468,3 +468,43 @@ Every task of the system now exists. The parts' tasks are stubs in their own fil
 - **`new_game()`** is the one place a game starts: at task start, after `adhb 1` and after a win. It sets `HITBIT_START`, empties the semaphore and sets `next_step` to one period from now. With three copies of these lines, a later change could reach one and miss the others. It takes pointers because it sets two of the task's local variables.
 - **After a win, presses and lost time are discarded.** Presses during the blink gave the semaphore, and `next_step` fell 6 periods behind; without `new_game()` the new game would judge an old press at once and then race through 6 rotations.
 - **`adhb 0` during the blink** takes effect when the blink ends (at most 1.2 s): the loop returns to the top, reads `hb = 0`, turns the LEDs off and suspends. The blink blocks, but before `config_get`, so the window between reading `hb` and `vTaskSuspend` still has no blocking call (section 13).
+
+## 17. Temperature monitoring
+
+`temp.h`/`temp.cpp` implement Part 1: the temperature task reads the LM75B every `pmon` seconds and on request. Every reading goes to the LCD, the RGB LED, the max/min records and the alarm check. `rt`, `rmm` and `cmm` are in `commands.cpp`.
+
+### Theory
+
+- **Two wake-up reasons in one task:** the period expired, or the console asked for something (`rt`, or `mmp` changed `pmon`). `vTaskDelay` only handles the first. `xQueueReceive(queue, &req, timeout)` handles both: it returns `pdTRUE` when a request arrives and `pdFALSE` on timeout, and the task uses no CPU while it waits.
+- **Request and reply between tasks:** the console sends a request on one queue and waits on a second for the answer. Queues copy data, so the tasks share no memory. The console waits with a timeout, so a dead temperature task cannot freeze it.
+- **Fixed-point temperature:** the LM75B driver returns a `float`, and the Cortex-M3 has no FPU (section 9). The value is converted to integer tenths (`int16_t`) right after the read, rounded to nearest, and travels that way from then on.
+- **RGB by PWM:** each colour channel is a PWM signal whose duty cycle sets its brightness. On a common-anode LED the LED is on when the pin is low, so duty 1.0 means off ("active low").
+- **Gradient:** below `tlow` pure blue, above `thigh` pure red. In between, the range maps to f = 0..1000: blue to green for f < 500, green to red above. One channel falls as the other rises, so the brightness stays constant.
+
+### Decisions
+
+- **Block on a request queue with `pmon` as the timeout.** `pmon = 0` means `portMAX_DELAY`: no periodic reads, while `rt` still works because it comes through the queue. No special case.
+- **Two request types, `REQ_READ` and `REQ_CONFIG`,** in a 4-slot `uint8_t` queue. `REQ_CONFIG` means "re-read `pmon`". The state lives in the config and the message is only a wake-up (same principle as `REQ_MODE`, section 13), so dropping it on a full queue is harmless.
+- **1-slot reply queue, one requester (the console).** It calls `xQueueReset` before each request so a late reply from a timed-out `rt` is never mistaken for a new one. The wait is 1 s, far longer than a read.
+- **Priority 2, above the console (1).** After `rt` sends its request, the temperature task preempts the console, so the reply is ready when the console blocks.
+- **One `measure()` for periodic and on-demand reads:** read the sensor, `lcd_show_temp`, `set_rgb`, `update_records`, alarm check. It uses one `config_get` copy, so the LED and the alarm see the same thresholds.
+- **Only the driver call is inside the I2C lock** (section 11, rule 1).
+- **Records behind their own mutex** (`rec_mutex`), separate from the config mutex, and never held together with it (no deadlock). `temp_get_records` copies the struct out and the console prints after (as `config_get`). `temp_clear_records` only sets `valid = false`, so there is no read-modify-write across two locks.
+- **Timestamps:** `clock_now` is called before taking `rec_mutex`, so the critical section holds only comparisons and copies.
+- **`valid` flag instead of sentinel values.** `cmm` clears it, and the next reading sets max and min to itself. `rmm` prints `no readings yet` when it is false.
+- **Units:** thresholds are whole °C and readings are tenths, so comparisons use `tlow * 10`. A reading exactly on a threshold is inside the range.
+- **Alarm: one buzzer request per out-of-range reading** while `ALAT = 1`. The spec does not say whether a persistent condition repeats. Repeating means a missed beep is heard on the next period. The alternative is to request only on the transition into the out-of-range state. **Agree with the team and match the report.**
+- **`rt` is a full measurement,** so it also refreshes the LCD and LED and can trigger the alarm.
+- **`mmp` takes effect at once.** After `REQ_CONFIG`, `plan()` sets `next = now + pmon * 1000`, so `mmp 2` after `mmp 99` reads about 2 s later.
+- **Period measured from the end of each reading,** so it drifts by the run time (about 1 ms per period). Temperature is slow, so the simpler code was kept. An `rt` does not change `next`. For a fixed grid, use `next += pmon * 1000` as Hit Bit does.
+- **`ticks_until()`** is the wrap-around guard from section 16: a result above 99 000 ticks means `next` has passed, so it returns 0.
+- **First reading at start-up** when `pmon > 0`, so the LCD and LED show a value at once. With `pmon = 0`, nothing is read until the first `rt`.
+- **Objects are `static`** (sensor, three `PwmOut` pins, queues); only the functions in `temp.h` are public. The sensor's constructor runs before `main()`, so it needs no lock.
+- **`temp_init()` in `main()`** before the scheduler. Without it the queues are `NULL`, the first `xQueueReceive` crashes the system, and the LCD stays blank. It also turns the LED off, since PWM starts at duty 0, which is white on an active-low LED.
+- **Stack: `STACK_SMALL`.** No `printf`, but software float and `struct tm`/`config_t` copies. **To measure** with `stk` after `rt`, `rmm`, `cmm` and several periodic reads.
+
+### Open points
+
+- **RGB polarity:** `RGB_ACTIVE_LOW = 1` assumes a common-anode LED. **Check on the board:** blue below `tlow`, red above `thigh`. If swapped, set it to 0.
+- **PWM shared with the buzzer:** p23-p26 share one PWM period. Config sound (Part 2) changes the buzzer period, which changes the LED's too. Colour ratios are kept but flicker is possible. **Check with Part 2.**
+- **Free heap after Part 1:** **to measure** with `stk`.
