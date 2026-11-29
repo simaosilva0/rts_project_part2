@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <ctype.h>
+#include <ctype.h>  
 
 extern char* my_fgets(char *, int, FILE *);
 
@@ -28,6 +28,9 @@ extern void cmd_adhb (int, char** );
 extern void cmd_adcs (int, char** );
 extern void cmd_stk  (int, char** );
 extern void cmd_todo (int, char** );
+extern void cmd_rt   (int, char** );
+extern void cmd_rmm  (int, char** );
+extern void cmd_cmm  (int, char** );
 
 /*-------------------------------------------------------------------------+
 | Variable and constants definition
@@ -46,9 +49,9 @@ struct  command_d {
   {cmd_sd,   "sd",   "d M Y  set date"},
   {cmd_rc,   "rc",   "       read clock"},
   {cmd_sc,   "sc",   "h m s  set clock"},
-  {cmd_todo, "rt",   "       read temperature"},
-  {cmd_todo, "rmm",  "       read temperature max and min"},
-  {cmd_todo, "cmm",  "       clear temperature max and min"},
+  {cmd_rt, "rt",   "       read temperature"},
+  {cmd_rmm, "rmm",  "       read temperature max and min"},
+  {cmd_cmm, "cmm",  "       clear temperature max and min"},
   {cmd_rp,   "rp",   "       read parameters (pmon, tala)"},
   {cmd_mmp,  "mmp",  "p      modify monitoring period (0 = off)"},
   {cmd_mta,  "mta",  "t      modify alarm duration"},

@@ -36,7 +36,7 @@ static void create_task(TaskFunction_t fn, const char *name, uint16_t stack,
 int main(void)
 {
     if (console_init() != pdPASS || config_init() != pdPASS || clock_init() != pdPASS || lcd_init() != pdPASS ||
-        i2c_bus_init() != pdPASS || buzzer_init() != pdPASS || hitbit_init() != pdPASS) {
+        i2c_bus_init() != pdPASS || buzzer_init() != pdPASS || hitbit_init() != pdPASS || temp_init() != pdPASS) {
         printf("init failed: out of heap\n");
         for (;;) {}
     }

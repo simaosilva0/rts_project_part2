@@ -8,6 +8,7 @@
 #include "bubble.h"
 #include "hitbit.h"
 #include "task.h"
+#include "temp.h"
 
 /*-------------------------------------------------------------------------+
 | Argument helpers
@@ -83,6 +84,7 @@ void cmd_mmp (int argc, char** argv)
   config_get(&c);
   c.pmon = p;
   config_set(&c);
+  temp_config_changed();
 
   printf("pmon = %d s\n", p);
 }
@@ -365,4 +367,54 @@ void cmd_stk (int argc, char** argv)
   }
   printf("free heap: %u of %u bytes\n",
          (unsigned)xPortGetFreeHeapSize(), (unsigned)configTOTAL_HEAP_SIZE);
+}
+
+/*-------------------------------------------------------------------------+
+| Function: print_tenths - prints int16_t in tenths as required per specification
++--------------------------------------------------------------------------*/
+
+static void print_tenths(int16_t t)
+{
+    printf("%s%d.%d", t < 0 ? "-" : "", abs(t) / 10, abs(t) % 10);
+}
+
+
+/*-------------------------------------------------------------------------+
+| Function: cmd_rt - print temperature reading check
++--------------------------------------------------------------------------*/
+
+void cmd_rt(int argc, char **argv)
+{
+    /* same arg_count check as the other no-argument commands (e.g. rai) */
+    int16_t t;
+    if (!temp_read_now(&t)) { printf("temperature read failed\n"); return; }
+    printf("temperature = "); print_tenths(t); printf(" C\n");
+}
+
+
+/*-------------------------------------------------------------------------+
+| Function: cmd_rmm -prints max and min of temperature
++--------------------------------------------------------------------------*/
+
+void cmd_rmm(int argc, char **argv)
+{
+    temp_records_t r;
+    temp_get_records(&r);                 /* copy first, print after */
+    if (!r.valid) { printf("no readings yet\n"); return; }
+
+    char ts[20];
+    strftime(ts, sizeof ts, "%d/%m/%Y %H:%M:%S", &r.max_at);
+    printf("max = "); print_tenths(r.max); printf(" C at %s\n", ts);
+    strftime(ts, sizeof ts, "%d/%m/%Y %H:%M:%S", &r.min_at);
+    printf("min = "); print_tenths(r.min); printf(" C at %s\n", ts);
+}
+
+
+/*-------------------------------------------------------------------------+
+| Function: cmd_cmm - clear 
++--------------------------------------------------------------------------*/
+void cmd_cmm(int argc, char **argv)
+{
+    temp_clear_records();
+    printf("max/min cleared\n");
 }
