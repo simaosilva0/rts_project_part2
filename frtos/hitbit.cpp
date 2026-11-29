@@ -9,7 +9,11 @@
 #define HITBIT_DEBOUNCE 50      /* ms the button must be quiet before a press counts */
 #define HITBIT_START    0b0101  /* first pattern of a game: LED1 and LED3 */
 #define LED4_BIT        0b1000  /* bit of LED4 in the pattern (bit 0 = LED1) */
+
 #define JOY_IRQ_PRIO    6       /* must be >= 5 to call FreeRTOS from the ISR */
+
+#define WIN_BLINKS      3       /* times all 4 LEDs blink on a win */
+#define WIN_BLINK_MS    200     /* ms on, then ms off, for each blink */
 
 TaskHandle_t hitbit_task;
 
@@ -98,30 +102,53 @@ static TickType_t ticks_until(TickType_t when)
     return left;
 }
 
+/* Every bit was cleared: blink all 4 LEDs WIN_BLINKS times. */
+static void blink_win(void)
+{
+    for (int i = 0; i < WIN_BLINKS; i++) {
+        leds = 0b1111;
+        vTaskDelay(WIN_BLINK_MS);
+        leds = 0b0000;
+        vTaskDelay(WIN_BLINK_MS);
+    }
+}
+
+/* Start a new game: the first pattern, no old press, the rotation timed from now. */
+static void new_game(uint8_t *pattern, TickType_t *next_step)
+{
+    *pattern = HITBIT_START;
+    xSemaphoreTake(press_sem, 0);       /* forget a press made before the game started */
+    *next_step = xTaskGetTickCount() + HITBIT_PERIOD;
+}
+
 /*-------------------------------------------------------------------------+
 | Task: hitbit - Hit Bit game (Part 3: Simão Silva)
 | Rotates the bit pattern across LED1-4 every period and judges each
 | joystick press: a lit LED4 clears that bit, a dark one adds a bit.
+| Clearing the last bit is a win: the LEDs blink and a new game starts.
 +--------------------------------------------------------------------------*/
 void vHitBitTask(void *pvParameters)
 {
     config_t c;
-    uint8_t pattern = HITBIT_START;
-    TickType_t next_step = xTaskGetTickCount() + HITBIT_PERIOD;    /* tick of the next rotation */
+    uint8_t pattern;
+    TickType_t next_step;               /* tick of the next rotation */
 
+    new_game(&pattern, &next_step);
     for (;;) {
         config_get(&c);
         if (!c.hb) {                    /* turned off: clean up, then stop here */
             leds = 0;
-            pattern = HITBIT_START;     /* adhb 1 starts a new game */
             vTaskSuspend(NULL);         /* adhb 1 resumes the task from this line */
-            xSemaphoreTake(press_sem, 0);                   /* forget a press made while off */
-            next_step = xTaskGetTickCount() + HITBIT_PERIOD;    /* restart the rotation from now */
+            new_game(&pattern, &next_step);
             continue;
         }
         leds = pattern;
         if (xSemaphoreTake(press_sem, ticks_until(next_step)) == pdTRUE) {
             pattern = hit_or_miss(pattern);     /* next_step unchanged: the beat goes on */
+            if (pattern == 0) {         /* every bit cleared: a win */
+                blink_win();
+                new_game(&pattern, &next_step);
+            }
         } else {
             pattern = rotate(pattern);
             next_step += HITBIT_PERIOD;
