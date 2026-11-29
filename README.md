@@ -300,6 +300,11 @@ Flash `frtos.bin`, open the terminal (`picocom -b 115200 --echo /dev/ttyACM0`) a
 | watch the LEDs for a few seconds | a steady beat, no step faster or slower than the others |
 | `adhb 0` | all 4 LEDs go off and stay off |
 | `adhb 0`, wait 10 s, `adhb 1` | a new game starts from LED1 and LED3 at the normal speed, no burst of fast steps |
+| press the joystick centre while LED4 is lit | that bit disappears; the others keep moving at the same beat |
+| press while LED4 is dark | LED4 lights up: a bit was added |
+| press and release many times, quickly and slowly | each press counts once, never twice |
+| hold the button down for a second, then release | one press only; the release does not count |
+| `adhb 0`, press the button, `adhb 1` | the new game starts normally; the press made while off is ignored |
 
 ### Memory
 
@@ -316,7 +321,7 @@ Tests for the parts not implemented yet, from the spec:
 - **Temperature:** periodic reads every `pmon` s, none when `pmon = 0`; `rt` works even when `pmon = 0`; `rmm`/`cmm` with timestamps; RGB LED blue below `tlow`, red above `thigh`, graded in between; an alarm outside `[tlow, thigh]` when `ALAT = 1`.
 - **Buzzer:** sounds for `tala` s on each alarm; config sound mode (`adcs 1`) changes the PWM period with pot1 and the duty cycle with pot2.
 - **LCD temperature line:** `T(C)= tt.t` shows the last reading.
-- **Hit Bit:** the joystick centre clears a lit bit or adds one; a win blinks all 4 LEDs 3 times.
+- **Hit Bit win:** clearing the last bit blinks all 4 LEDs 3 times.
 
 
 ## Repository layout
