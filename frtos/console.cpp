@@ -33,8 +33,9 @@ BaseType_t console_init(void)
     pc.format(8, SerialBase::None, 1);  /* 8N1: 8 data bits, no parity, 1 stop bit (the default) */
 
     rx_queue = xQueueCreate(RX_QUEUE_LEN, sizeof(char));
-    if (rx_queue == NULL)
+    if (rx_queue == NULL) {
         return pdFAIL;
+    }
 
     NVIC_SetPriority(UART0_IRQn, UART_IRQ_PRIO);
     pc.attach(&rx_isr, SerialBase::RxIrq);
@@ -55,11 +56,14 @@ char* my_fgets (char* ln, int sz, FILE* f)
           break;
       }
       if (c == '\b' || c == 0x7f) {   /* backspace: drop the last char */
-          if (i > 0) i--;
+          if (i > 0) {
+              i--;
+          }
           continue;
       }
-      if (c >= 32 && c < 127)         /* keep printable chars only */
+      if (c >= 32 && c < 127) {       /* keep printable chars only */
           ln[i++] = c;
+      }
   }
   ln[i] = '\0';
   return ln;

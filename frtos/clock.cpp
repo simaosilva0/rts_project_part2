@@ -14,8 +14,9 @@ BaseType_t clock_init(void)
     rtc_mutex = xSemaphoreCreateMutex();
     tick_sem = xSemaphoreCreateBinary();
 
-    if (rtc_mutex == NULL || tick_sem == NULL)
+    if (rtc_mutex == NULL || tick_sem == NULL) {
         return pdFAIL;
+    }
     time(NULL);     /* starts the RTC at 01/01/1970 00:00:00 if it isn't running */
 
     return pdPASS;
@@ -67,8 +68,9 @@ BaseType_t clock_set_date(int d, int M, int Y)
     tm.tm_mon  = M - 1;         /* struct tm counts months 0..11 */
     tm.tm_year = Y - 1900;      /* and years since 1900 */
     t = mktime(&tm);            /* normalizes: 31/02 becomes 03/03 */
-    if (t == (time_t)-1 || tm.tm_mday != d || tm.tm_mon != M - 1)
+    if (t == (time_t)-1 || tm.tm_mday != d || tm.tm_mon != M - 1) {
         return pdFAIL;
+    }
     rtc_set(t);
     return pdPASS;
 }

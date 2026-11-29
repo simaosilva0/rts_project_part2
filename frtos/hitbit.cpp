@@ -51,8 +51,9 @@ static void release_isr(void)
 BaseType_t hitbit_init(void)
 {
     press_sem = xSemaphoreCreateBinary();
-    if (press_sem == NULL)
+    if (press_sem == NULL) {
         return pdFAIL;
+    }
 
     NVIC_SetPriority(EINT3_IRQn, JOY_IRQ_PRIO);    /* every GPIO interrupt goes through EINT3 */
     joy_centre.rise(&press_isr);
@@ -70,8 +71,9 @@ static uint8_t rotate(uint8_t pattern)
     bool wrap = (pattern & LED4_BIT) != 0;
 
     pattern = (pattern << 1) & 0b1111;
-    if (wrap)
+    if (wrap) {
         pattern |= 0b0001;
+    }
     return pattern;
 }
 
@@ -90,8 +92,9 @@ static TickType_t ticks_until(TickType_t when)
 {
     TickType_t left = when - xTaskGetTickCount();
 
-    if (left > HITBIT_PERIOD)           /* passed: the subtraction wrapped around */
+    if (left > HITBIT_PERIOD) {         /* passed: the subtraction wrapped around */
         return 0;
+    }
     return left;
 }
 

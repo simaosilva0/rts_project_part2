@@ -36,8 +36,9 @@ static void read_tilt(int *x, int *y)
 /* a / b rounded to the nearest integer (b > 0), the same way for negative a. */
 static int div_round(int a, int b)
 {
-    if (a >= 0)
+    if (a >= 0) {
         return (a + b / 2) / b;
+    }
     return (a - b / 2) / b;
 }
 
@@ -46,8 +47,9 @@ static int average(const int *v)
 {
     int sum = 0;
 
-    for (int i = 0; i < BUBBLE_AVG; i++)
+    for (int i = 0; i < BUBBLE_AVG; i++) {
         sum += v[i];
+    }
     return div_round(sum, BUBBLE_AVG);
 }
 

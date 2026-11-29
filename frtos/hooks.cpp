@@ -7,8 +7,7 @@
 static void raw_puts(const char *s)
 {
     while (*s) {
-        while (!(LPC_UART0->LSR & (1 << 5)))    /* wait until the transmitter is free */
-            ;
+        while (!(LPC_UART0->LSR & (1 << 5))) {}    /* wait until the transmitter is free */
         LPC_UART0->THR = *s++;
     }
 }
@@ -20,7 +19,7 @@ static void fatal(const char *what, const char *name)
     raw_puts(what);
     raw_puts(name);
     raw_puts("\r\n");
-    for (;;);
+    for (;;) {}
 }
 
 /* FreeRTOS is C code, so its hooks must have C names (no C++ name mangling). */

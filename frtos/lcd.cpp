@@ -88,8 +88,9 @@ BaseType_t lcd_hide_bubble(void)
 static void draw_text(int x, int y, const char *s)
 {
     lcd.locate(x, y);
-    while (*s)
+    while (*s) {
         lcd._putc(*s++);
+    }
 }
 
 /* Clear one text line on the left part of the screen. */
@@ -101,10 +102,12 @@ static void clear_line(int y)
 /* Limit v to the range -max..max. */
 static int clamp(int v, int max)
 {
-    if (v > max)
+    if (v > max) {
         return max;
-    if (v < -max)
+    }
+    if (v < -max) {
         return -max;
+    }
     return v;
 }
 
@@ -124,8 +127,12 @@ static void draw(const lcd_msg_t *msg)
     case MSG_ALARMS:
         clear_line(LCD_LINE1);
         draw_text(0, LCD_LINE1, "A:");
-        if (msg->alarms.c) draw_text(14, LCD_LINE1, "C");
-        if (msg->alarms.t) draw_text(24, LCD_LINE1, "T");
+        if (msg->alarms.c) {
+            draw_text(14, LCD_LINE1, "C");
+        }
+        if (msg->alarms.t) {
+            draw_text(24, LCD_LINE1, "T");
+        }
         break;
 
     case MSG_TEMP:

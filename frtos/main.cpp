@@ -29,7 +29,7 @@ static void create_task(TaskFunction_t fn, const char *name, uint16_t stack,
 {
     if (xTaskCreate(fn, name, stack, NULL, prio, handle) != pdPASS) {
         printf("cannot create task %s: out of heap\n", name);
-        for (;;);
+        for (;;) {}
     }
 }
 
@@ -38,7 +38,7 @@ int main(void)
     if (console_init() != pdPASS || config_init() != pdPASS || clock_init() != pdPASS || lcd_init() != pdPASS ||
         i2c_bus_init() != pdPASS || buzzer_init() != pdPASS || hitbit_init() != pdPASS) {
         printf("init failed: out of heap\n");
-        for (;;);
+        for (;;) {}
     }
 
     create_task(vConsoleTask, "console", STACK_PRINTF, PRIO_CONSOLE, NULL);
@@ -52,5 +52,5 @@ int main(void)
     vTaskStartScheduler();
 
     /* Only reached if there was not enough heap to start the scheduler. */
-    for (;;);
+    for (;;) {}
 }
