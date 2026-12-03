@@ -18,6 +18,8 @@ The project's technical decisions and the reasons behind them, by topic. Updated
 14. Stack overflow detection and memory measurement
 15. Bubble level
 16. Hit Bit
+17. Temperature monitoring
+18. Alarms and sound
 
 ## 1. Build environment
 
@@ -508,3 +510,43 @@ Every task of the system now exists. The parts' tasks are stubs in their own fil
 - **RGB polarity:** `RGB_ACTIVE_LOW = 1` assumes a common-anode LED. **Check on the board:** blue below `tlow`, red above `thigh`. If swapped, set it to 0.
 - **PWM shared with the buzzer:** p23-p26 share one PWM period. Config sound (Part 2) changes the buzzer period, which changes the LED's too. Colour ratios are kept but flicker is possible. **Check with Part 2.**
 - **Free heap after Part 1:** **to measure** with `stk`.
+
+## 18. Alarms and sound
+
+Part 2 makes the alarms actually ring. Two pieces of code do it: a check in the clock task that notices when it is time for the alarm clock, and the buzzer task (`buzzer.cpp`), which plays the sound and handles config sound.
+
+### What it does, in plain words
+
+- **Alarm clock.** Every second the clock task reads the time anyway, to show it on the LCD. Right after that it looks at the config: if the alarm clock is on (`ALAC`) and the time is exactly `ALAH:ALAM:ALAS`, it asks the buzzer for an alarm (`buzzer_alarm(ALARM_CLOCK)`). That is all `check_alarm_clock()` in `clock.cpp` does.
+- **Buzzer.** The buzzer task sleeps until someone asks for an alarm, either the clock (alarm clock) or the temperature task (thresholds). It then plays a tone on the speaker (p26) for `tala` seconds and goes quiet again.
+- **Config sound.** With `adcs 1`, the two pots shape the alarm sound: pot1 the pitch (PWM period, 200 Hz to 4 kHz) and pot2 the duty cycle. With `adcs 0`, whatever was set last stays. Until someone uses it, the tone is 1 kHz at 50%.
+
+### Why it is built this way
+
+- **The alarm check lives in the clock task, not in a new task.** The clock task already wakes on every RTC second (section 10), so it sees every `hh:mm:ss` exactly once. An exact match is then enough: the alarm rings once, with no "already rang" flag, and it costs nothing extra. A separate task would just wake up at the same moment to read the same clock.
+- **Asking for an alarm never blocks.** `buzzer_alarm()` drops the request in the buzzer queue and returns at once. The clock task must never wait for the buzzer, or the clock on the LCD would freeze for the length of the alarm.
+- **A request that arrives while the buzzer is sounding is absorbed.** The sound already playing covers it, so a sound always lasts exactly `tala`, as the spec says. If the temperature stays out of range, the next reading after the sound ends rings again, so the alarm keeps coming back for as long as the problem lasts without turning into one endless tone. Same rule for any mix of sources (clock alarm during a temperature alarm, or the other way round).
+- **While sounding, the task waits on the queue, not with `vTaskDelay`.** `xQueueReceive(queue, &req, time_left)` sleeps until either a request arrives or the time is up. A request wakes it, is dropped, and it goes back to sleep for the time that is left. With `vTaskDelay` the requests would pile up in the queue and, the moment the sound ended, the stale ones would start it again.
+- **The same trick polls the pots.** In config sound the task needs to look at the pots about 10 times a second. Instead of a second task or a busy loop, the queue wait just gets a 100 ms timeout: the task wakes for whichever comes first, a request or the next look at the pots. With config sound off it sleeps with no timeout and uses no CPU.
+- **Config sound is a mode, not a task** (section 13). `adcs` writes `cs` in the config and sends `REQ_MODE`; the buzzer task then copies `cs` into its own `cs_on`. Copying means it does not lock the config mutex every 100 ms.
+- **No mutex for the tone settings.** `cs_on`, `period_us` and `duty` are only ever touched by the buzzer task, so nothing else can race with it.
+- **`tala` is read when an alarm starts,** so `mta` applies from the next alarm. `tala = 0` (allowed by the spec) means silent.
+- **Silence is duty 0, not stopping the PWM.** Sounding and quiet are just `speaker.write(duty)` and `speaker.write(0)`; the tone itself does not change.
+- **The PWM period is set once at start-up, and after that only in config sound.** All PWM pins on the LPC1768 share one period, and the RGB LED (p23-p25, Part 1) is on the same PWM. The buzzer task (priority 3) runs before the temperature task (priority 2), so the period is set before the LED gets its first colour. Alarms only change the duty cycle, which is per pin and does not touch the LED.
+- **Pot noise is ignored.** A pot that is not moving still reads slightly differently each time. Changing the period restarts the PWM counter, which you would hear as crackling, so the period only changes when pot1 has moved by at least 50 µs worth.
+- **Duty is kept between 5% and 95%.** At 0% or 100% the output is flat and the speaker is silent.
+- **The tick wrap-around guard** (`ticks_left()`) is the same as `ticks_until()` in Hit Bit and temperature (section 16): `end` is never more than 60 s ahead, so a bigger difference means it has already passed.
+
+### Known limits
+
+- **Setting the clock past the alarm time skips it.** If `sc` jumps over `ALAH:ALAM:ALAS`, that second never happens, so it does not ring. Real alarm clocks behave the same way.
+- **The temperature alarm repeats** because Part 1 sends one request per out-of-range reading (section 17). If the team switches to "only on entering the out-of-range state", the buzzer needs no change.
+
+### Things to watch for in testing
+
+- **RGB LED colours after turning pot1.** Changing the shared PWM period may throw the LED off until the next temperature reading (up to `pmon` s; with `pmon = 0`, until `rt`).
+- **Crackling or clicks** while turning pot1: raise `PERIOD_STEP_US`.
+- **Pitch range** may be too high or too low for the speaker: tune `PERIOD_MIN_US` / `PERIOD_MAX_US`.
+- **Pot direction** may feel backwards (turning right lowers the pitch): swap with `1.0f - pot1.read()`.
+- **A lost `REQ_MODE`.** If the queue were ever full when `adcs` is used, `cs_on` would stay stale until the next `adcs`. Unlikely (the task drains the queue all the time); calling `update_mode()` at the start of every alarm would close it.
+- **Stack:** `STACK_SMALL`, no `printf`, but float maths in `read_pots()`. **To measure** with `stk` after a few alarms in config sound.
