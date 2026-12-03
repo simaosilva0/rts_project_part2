@@ -309,6 +309,51 @@ Flash `frtos.bin`, open the terminal (`picocom -b 115200 --echo /dev/ttyACM0`) a
 | press the button during the win blink | the new game starts normally; the press is ignored |
 | `adhb 0` during the win blink | the blink finishes, then all LEDs go off |
 
+### Alarm clock
+
+Set the clock a few seconds before the alarm time so you don't have to wait. The default alarm is `12:00:00`.
+
+| Test | Expected |
+|---|---|
+| `sc 11 59 55`, `adac 1` | `C` on the LCD; at `12:00:00` the buzzer sounds for 3 s, once |
+| `adac 0`, `sc 11 59 55` | silence at `12:00:00` |
+| `sac 12 1 0`, `adac 1`, `sc 12 0 55` | sounds at `12:01:00`, not at `12:00:00` |
+| `sc 11 59 55`, then `sc 12 0 30` before it rings | no sound: jumping over the alarm time skips it |
+| let it ring, then watch until `12:00:01` | it does not ring a second time |
+
+### Buzzer
+
+`sat 0 1` puts the room above `thigh`, so with `adat 1` every temperature reading is an alarm. This is the easy way to make repeated alarms.
+
+| Test | Expected |
+|---|---|
+| reset the board | the buzzer is silent |
+| `mta 6`, then an alarm clock alarm | sounds for 6 s |
+| `mta 0`, then an alarm clock alarm | silence |
+| `mta 3`, `sat 0 1`, `adat 1` | a 3 s beep, a pause, a beep, ... (one per reading, every 5 s) |
+| leave that running, `mmp 1` | 3 s beeps with short gaps, never one endless tone: requests during a beep are absorbed |
+| `mmp 1`, then `mta 10` | each beep lasts 10 s, still with a gap after it |
+| `adat 0` | the current beep finishes, then silence |
+| alarm clock rings during a temperature beep (`sc` to 5 s before the alarm while beeps repeat) | no longer or louder beep: it is absorbed into the one playing |
+| watch the RGB LED while the buzzer starts and stops | the colour does not change |
+| type commands while it beeps | the console answers normally; the LCD clock keeps counting |
+
+### Config sound
+
+The buzzer does **not** play non-stop in config sound: the pots shape the alarm sound, so make repeated alarms (`mta 3`, `sat 0 1`, `adat 1`) to hear them.
+
+| Test | Expected |
+|---|---|
+| turn pot1 and pot2 while it beeps, with `adcs 0` | the tone does not change (1 kHz, 50%) |
+| `adcs 1`, turn pot1 slowly during a beep | the pitch changes live, from low (200 Hz) to high (4 kHz) |
+| turn pot2 during a beep | the sound gets thinner toward both ends, fullest near the middle; never silent |
+| `adcs 1` in the middle of a beep | the pots work from that same beep on |
+| leave the pots still during a beep | a steady tone, no crackling or clicks |
+| `adcs 0`, turn both pots | the tone stays where it was left, on the following beeps too |
+| `rts` with `adcs 1` / `adcs 0` | config sound `on` / `off` |
+| watch the RGB LED while turning pot1 | the colour stays right, or is right again after the next reading (`pmon` s) |
+| `adcs 1` with no alarm on, wait | silence: config sound alone makes no sound |
+
 ### Memory
 
 | Test | Expected |
@@ -320,9 +365,7 @@ Flash `frtos.bin`, open the terminal (`picocom -b 115200 --echo /dev/ttyACM0`) a
 
 Tests for the parts not implemented yet, from the spec:
 
-- **Alarm clock:** sounds at `ALAH:ALAM:ALAS` when `ALAC = 1`.
 - **Temperature:** periodic reads every `pmon` s, none when `pmon = 0`; `rt` works even when `pmon = 0`; `rmm`/`cmm` with timestamps; RGB LED blue below `tlow`, red above `thigh`, graded in between; an alarm outside `[tlow, thigh]` when `ALAT = 1`.
-- **Buzzer:** sounds for `tala` s on each alarm; config sound mode (`adcs 1`) changes the PWM period with pot1 and the duty cycle with pot2.
 - **LCD temperature line:** `T(C)= tt.t` shows the last reading.
 
 
