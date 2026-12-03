@@ -3,6 +3,8 @@
 #include "task.h"
 #include "semphr.h"
 #include "lcd.h"
+#include "shared.h"     /* config_get: alac, alah, alam, alas */
+#include "buzzer.h"     /* buzzer_alarm */
 
 #define RTC_IRQ_PRIO 6         /* must be >= 5 to call FreeRTOS from the ISR */
 
@@ -99,6 +101,19 @@ static void rtc_isr(void)
 }
 
 /*-------------------------------------------------------------------------+
+| Alarm clock: ring when the RTC reaches ALAH:ALAM:ALAS while ALAC is on
++--------------------------------------------------------------------------*/
+static void check_alarm_clock(const struct tm *now)
+{
+    config_t c;
+
+    config_get(&c);     /* copy of the config, taken under its mutex */
+    if (c.alac && now->tm_hour == c.alah && now->tm_min == c.alam && now->tm_sec == c.alas) {
+        buzzer_alarm(ALARM_CLOCK);
+    }
+}
+
+/*-------------------------------------------------------------------------+
 | Task: clock - runs once per second, on the RTC's own second
 +--------------------------------------------------------------------------*/
 void vClockTask(void *pvParameters)
@@ -114,6 +129,7 @@ void vClockTask(void *pvParameters)
     for (;;) {
         clock_now(&now);
         lcd_show_clock(now.tm_hour, now.tm_min, now.tm_sec);
+        check_alarm_clock(&now);
         xSemaphoreTake(tick_sem, portMAX_DELAY);    /* sleep until the next second */
     }
 }
